@@ -1,0 +1,30 @@
+# Web framework
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+python-multipart==0.0.9
+
+# Auth
+passlib[bcrypt]==1.7.4
+python-jose[cryptography]==3.3.0
+
+# Database
+sqlalchemy==2.0.30
+
+# YouTube API
+google-api-python-client==2.130.0
+
+# Scraping
+selenium==4.21.0
+beautifulsoup4==4.12.3
+webdriver-manager==4.0.1
+
+# ML / NLP
+torch
+transformers==4.41.2
+sentence-transformers==3.0.1
+faiss-cpu==1.8.0
+accelerate==0.30.0
+
+# Utils
+requests==2.32.3
+configparser==7.0.0

@@ -1,0 +1,92 @@
+from datetime import datetime
+from typing import Optional
+from pydantic import BaseModel, EmailStr
+
+
+# --- Auth ---
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+# --- Settings ---
+
+class SettingsOut(BaseModel):
+    use_selenium: bool
+    yt_api_key: Optional[str]
+    model_config = {"from_attributes": True}
+
+class SettingsUpdate(BaseModel):
+    use_selenium: Optional[bool] = None
+    yt_api_key: Optional[str] = None
+
+
+# --- Videos ---
+
+class VideoAddRequest(BaseModel):
+    url: str
+
+class CommentOut(BaseModel):
+    id: int
+    yt_comment_id: Optional[str]
+    author: str
+    text: str
+    like_count: int
+    published_at: Optional[datetime]
+    sentiment: Optional[str]
+    sentiment_score: Optional[float]
+    model_config = {"from_attributes": True}
+
+class VideoOut(BaseModel):
+    id: int
+    yt_video_id: str
+    title: str
+    description: str
+    channel: str
+    thumbnail_url: str
+    view_count: int
+    like_count: int
+    comment_count: int
+    fetched_at: datetime
+    model_config = {"from_attributes": True}
+
+class VideoDetail(VideoOut):
+    comments: list[CommentOut] = []
+
+
+# --- Analytics ---
+
+class AnalyticsOut(BaseModel):
+    positive_pct: float
+    negative_pct: float
+    neutral_pct: float
+    summary_text: str
+    sarcasm_analysis: str
+    sarcasm_pct: float
+    recommendations: list[str]
+    computed_at: Optional[datetime]
+    model_config = {"from_attributes": True}
+
+
+# --- Chat ---
+
+class ChatRequest(BaseModel):
+    message: str
+
+class ChatResponse(BaseModel):
+    answer: str

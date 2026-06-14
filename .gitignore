@@ -1,2 +1,21 @@
-*.ini
-*.db
+# Secrets & local config
+config.ini
+*.env
+
+# Database
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Models cache (large files)
+.cache/
