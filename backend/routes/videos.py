@@ -39,6 +39,11 @@ def add_video(
 ):
     video_id = _extract_video_id(payload.url)
     settings = db.query(UserSettings).filter(UserSettings.user_id == current_user.id).first()
+    if settings is None:
+        settings = UserSettings(user_id=current_user.id)
+        db.add(settings)
+        db.commit()
+        db.refresh(settings)
 
     api_key = _resolve_api_key(settings)
 

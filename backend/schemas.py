@@ -76,10 +76,14 @@ class AnalyticsOut(BaseModel):
     negative_pct: float
     neutral_pct: float
     summary_text: str
-    sarcasm_analysis: str
-    sarcasm_pct: float
     recommendations: list[str]
+    faiss_index_path: Optional[str] = None
     computed_at: Optional[datetime]
+    transcript_summary: str = ""
+    transcript_pos_pct: float = 0.0
+    transcript_neg_pct: float = 0.0
+    transcript_neu_pct: float = 0.0
+    contextual_sentiment_text: str = ""
     model_config = {"from_attributes": True}
 
 
