@@ -7,10 +7,15 @@ from backend.services import rag as _rag_module
 logger = logging.getLogger(__name__)
 
 
-def detect_sarcasm(comments: list[str], video_description: str) -> tuple[list[int], float, str]:
+def detect_sarcasm(
+    comments: list[str],
+    video_description: str,
+    transcript_context: str = "",
+) -> tuple[list[int], float, str]:
     """
     Returns (sarcastic_indices, sarcasm_pct, analysis_text).
     Uses Mistral 7B with a structured prompt.
+    transcript_context is the distilBART summary of the video transcript (optional).
     """
     if not comments:
         return [], 0.0, "No comments to analyse."
@@ -22,9 +27,13 @@ def detect_sarcasm(comments: list[str], video_description: str) -> tuple[list[in
     sample = comments[:sample_size]
     numbered = "\n".join(f"{i}: {t[:200]}" for i, t in enumerate(sample))
 
+    context_block = f"Video description: {video_description[:400]}"
+    if transcript_context:
+        context_block += f"\nVideo transcript summary: {transcript_context[:400]}"
+
     prompt = (
         f"[INST] You are a sarcasm detection assistant.\n"
-        f"Video description: {video_description[:500]}\n\n"
+        f"{context_block}\n\n"
         f"Below are viewer comments (index: text). "
         f"Identify which are sarcastic given the video context. "
         f"Reply ONLY with valid JSON: {{\"sarcastic_indices\": [list of ints], \"explanation\": \"brief summary\"}}\n\n"

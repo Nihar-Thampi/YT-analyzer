@@ -2,12 +2,13 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.database import Base, engine
+from backend.database import Base, engine, migrate
 from backend.routes import auth, videos, analytics, chat, settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 Base.metadata.create_all(bind=engine)
+migrate()
 
 app = FastAPI(title="YT Analyzer API", version="1.0.0")
 

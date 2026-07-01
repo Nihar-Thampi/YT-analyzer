@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from '../api/client'
 import SentimentChart from './SentimentChart'
 import CommentList from './CommentList'
@@ -7,12 +7,25 @@ import ChatBot from './ChatBot'
 
 const TABS = ['Overview', 'Comments', 'Summary', 'Chat']
 
+const STEP_LABELS = {
+  'running:loading comments': 'Loading comments…',
+  'running:sentiment analysis': 'Running sentiment analysis…',
+  'running:fetching transcript': 'Fetching video transcript…',
+  'running:summarising comments': 'Summarising comments…',
+  'running:interpreting sentiment': 'Interpreting sentiment against transcript…',
+  'running:generating recommendations': 'Generating recommendations…',
+  'running:building search index': 'Building search index…',
+  'done': 'Complete',
+  'unknown': 'Analysis queued…',
+}
+
 export default function Dashboard({ videoId }) {
   const [tab, setTab] = useState('Overview')
   const [video, setVideo] = useState(null)
   const [analytics, setAnalytics] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
-  const [chatOpen, setChatOpen] = useState(false)
+  const [analysisStatus, setAnalysisStatus] = useState('')
+  const pollRef = useRef(null)
 
   const load = async () => {
     const [vRes, aRes] = await Promise.allSettled([
@@ -24,20 +37,43 @@ export default function Dashboard({ videoId }) {
     else setAnalytics(null)
   }
 
+  const pollStatus = async () => {
+    try {
+      const { data } = await api.get(`/analytics/${videoId}/status`)
+      const s = data.status
+      setAnalysisStatus(s)
+      if (s === 'done') {
+        clearInterval(pollRef.current)
+        await load()
+      } else if (s.startsWith('failed')) {
+        clearInterval(pollRef.current)
+      }
+    } catch {
+      // ignore polling errors
+    }
+  }
+
   useEffect(() => {
     setVideo(null)
     setAnalytics(null)
+    setAnalysisStatus('')
+    clearInterval(pollRef.current)
     load()
+    pollRef.current = setInterval(pollStatus, 4000)
+    return () => clearInterval(pollRef.current)
   }, [videoId])
 
   const handleRefresh = async () => {
     setRefreshing(true)
+    setAnalytics(null)
     await api.post(`/analytics/${videoId}/refresh`)
-    setTimeout(async () => {
-      await load()
-      setRefreshing(false)
-    }, 3000)
+    clearInterval(pollRef.current)
+    pollRef.current = setInterval(pollStatus, 4000)
+    setRefreshing(false)
   }
+
+  const statusLabel = STEP_LABELS[analysisStatus]
+    || (analysisStatus.startsWith('failed') ? `Failed: ${analysisStatus.slice(7)}` : analysisStatus)
 
   if (!video) return <div className="loading">Loading…</div>
 
@@ -59,6 +95,13 @@ export default function Dashboard({ videoId }) {
         </button>
       </div>
 
+      {analysisStatus && analysisStatus !== 'done' && (
+        <div className="analysis-status">
+          <span className="status-dot" />
+          {statusLabel}
+        </div>
+      )}
+
       <div className="tabs">
         {TABS.map((t) => (
           <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
@@ -71,18 +114,21 @@ export default function Dashboard({ videoId }) {
         {tab === 'Overview' && (
           analytics
             ? <SentimentChart analytics={analytics} />
-            : <p className="pending">Analysis in progress… check back in a moment or click Reload Analysis.</p>
+            : <p className="pending">{statusLabel || 'Analysis in progress…'}</p>
         )}
         {tab === 'Comments' && <CommentList videoId={videoId} />}
         {tab === 'Summary' && (
           analytics
             ? <SummaryPanel analytics={analytics} />
-            : <p className="pending">Analysis in progress…</p>
+            : <p className="pending">{statusLabel || 'Analysis in progress…'}</p>
         )}
-        {tab === 'Chat' && (
-          analytics?.faiss_index_path
-            ? <ChatBot videoId={videoId} />
-            : <p className="pending">Analysis must complete before chatting. Click Reload Analysis after a moment.</p>
+        {tab === 'Chat' && !analytics?.faiss_index_path && (
+          <p className="pending">Analysis must complete before chatting.</p>
+        )}
+        {analytics?.faiss_index_path && (
+          <div style={{ display: tab === 'Chat' ? 'block' : 'none' }}>
+            <ChatBot videoId={videoId} />
+          </div>
         )}
       </div>
     </div>

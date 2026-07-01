@@ -25,5 +25,10 @@ def chat(
     if not analytics or not analytics.faiss_index_path:
         raise HTTPException(status_code=400, detail="No index built for this video yet. Wait for analysis to complete.")
 
-    answer = rag.query(video_id, payload.message)
+    answer = rag.query(
+        video_id,
+        payload.message,
+        transcript_summary=analytics.transcript_summary or "",
+        comment_summary=analytics.summary_text or "",
+    )
     return ChatResponse(answer=answer)
