@@ -48,6 +48,8 @@ class Video(Base):
     owner = relationship("User", back_populates="videos")
     comments = relationship("Comment", back_populates="video", cascade="all, delete-orphan")
     analytics = relationship("Analytics", back_populates="video", uselist=False, cascade="all, delete-orphan")
+    chat_sessions = relationship("ChatSession", back_populates="video", cascade="all, delete-orphan")
+    chat_messages = relationship("ChatMessage", back_populates="video", cascade="all, delete-orphan")
 
 
 class Comment(Base):
@@ -85,3 +87,33 @@ class Analytics(Base):
     contextual_sentiment_text = Column(Text, default="")
 
     video = relationship("Video", back_populates="analytics")
+
+
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    video_id = Column(Integer, ForeignKey("videos.id"), index=True, nullable=False)
+    title = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+    video = relationship("Video", back_populates="chat_sessions")
+    messages = relationship(
+        "ChatMessage", back_populates="session", cascade="all, delete-orphan",
+        order_by="(ChatMessage.created_at, ChatMessage.id)",
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    video_id = Column(Integer, ForeignKey("videos.id"), index=True, nullable=False)
+    session_id = Column(Integer, ForeignKey("chat_sessions.id"), index=True, nullable=True)
+    question = Column(Text, nullable=False)
+    answer = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    video = relationship("Video", back_populates="chat_messages")
+    session = relationship("ChatSession", back_populates="messages")

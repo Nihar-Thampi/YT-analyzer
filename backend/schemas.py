@@ -91,6 +91,22 @@ class AnalyticsOut(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
+    session_id: Optional[int] = None
 
 class ChatResponse(BaseModel):
     answer: str
+    session_id: int
+
+class ChatSessionOut(BaseModel):
+    id: int
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    model_config = {"from_attributes": True}
+
+class ChatMessageOut(BaseModel):
+    id: int
+    question: str
+    answer: str
+    created_at: datetime
+    model_config = {"from_attributes": True}

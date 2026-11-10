@@ -21,11 +21,18 @@ def _get_mistral():
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         logger.info("Loading Mistral 7B Instruct (first use — this may take several minutes)…")
+        if torch.cuda.is_available():
+            dtype, device_map = torch.float16, "auto"
+        elif torch.backends.mps.is_available():
+            dtype, device_map = torch.float16, {"": "mps"}
+        else:
+            dtype, device_map = torch.bfloat16, "cpu"
+
         _mistral_tokenizer = AutoTokenizer.from_pretrained("mistralai/Mistral-7B-Instruct-v0.2")
         _mistral_model = AutoModelForCausalLM.from_pretrained(
             "mistralai/Mistral-7B-Instruct-v0.2",
-            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
-            device_map="auto",
+            torch_dtype=dtype,
+            device_map=device_map,
         )
         _mistral_model.eval()
         logger.info("Mistral 7B loaded.")
@@ -188,6 +195,7 @@ def query(
     transcript_summary: str = "",
     comment_summary: str = "",
     k: int = 8,
+    history: list[tuple[str, str]] | None = None,
 ) -> str:
     idx_path = _index_path(video_id)
     txt_path = _texts_path(video_id)
@@ -199,7 +207,12 @@ def query(
     with open(txt_path, "rb") as f:
         texts: list[str] = pickle.load(f)
 
-    q_vec = embedder.embed([question])
+    # Keep only the last few turns so the prompt stays inside Mistral's context window
+    history = (history or [])[-4:]
+
+    # Follow-ups like "what about the negative ones?" need the previous question to retrieve well
+    search_text = f"{history[-1][0]} {question}" if history else question
+    q_vec = embedder.embed([search_text])
     _, indices = index.search(q_vec, k)
     relevant = [texts[i] for i in indices[0] if i < len(texts)]
 
@@ -211,6 +224,12 @@ def query(
     if relevant:
         comment_block = "\n".join(f"- {t}" for t in relevant)
         context_sections.append(f"Most relevant viewer comments:\n{comment_block}")
+
+    if history:
+        turns = "\n\n".join(f"User: {q}\nAssistant: {a[:400]}" for q, a in history)
+        context_sections.append(
+            f"Earlier conversation (use it to understand follow-up questions):\n{turns}"
+        )
 
     context = "\n\n".join(context_sections)
     prompt = (

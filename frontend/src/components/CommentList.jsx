@@ -27,12 +27,12 @@ export default function CommentList({ videoId }) {
   return (
     <div className="comment-list">
       <div className="comment-controls">
-        <input placeholder="Search comments…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} />
+        <input aria-label="Search comments" name="comment-search" autoComplete="off" placeholder="Search comments…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} />
         {['ALL', 'POSITIVE', 'NEGATIVE', 'NEUTRAL'].map((f) => (
-          <button key={f} className={filter === f ? 'active' : ''} onClick={() => { setFilter(f); setPage(0) }}>{f}</button>
+          <button key={f} aria-pressed={filter === f} className={filter === f ? 'active' : ''} onClick={() => { setFilter(f); setPage(0) }}>{f.toLowerCase()}</button>
         ))}
       </div>
-      <p className="count">{filtered.length} comments</p>
+      <p className="count num">{filtered.length.toLocaleString()} comments</p>
       <table>
         <thead>
           <tr><th>Author</th><th>Comment</th><th>Sentiment</th><th>Likes</th></tr>
@@ -42,7 +42,7 @@ export default function CommentList({ videoId }) {
             <tr key={c.id}>
               <td className="author">{c.author}</td>
               <td className="text">{c.text}</td>
-              <td><span className={`badge ${BADGE[c.sentiment] || ''}`}>{c.sentiment || '—'}</span></td>
+              <td><span className={`badge ${BADGE[c.sentiment] || ''}`}>{c.sentiment ? c.sentiment.toLowerCase() : '—'}</span></td>
               <td>{c.like_count}</td>
             </tr>
           ))}

@@ -2,6 +2,20 @@
 
 An LLM-powered social media analytics platform that collects YouTube comments, runs them through a local AI pipeline, and surfaces insights through an interactive dashboard.
 
+## Screenshots
+
+![Audience overview](docs/screenshots/01-overview.png)
+
+| | |
+|---|---|
+| <img src="docs/screenshots/02-comments.png" alt="Comments by sentiment"><br><sub>Comments by sentiment</sub> | <img src="docs/screenshots/03-summary.png" alt="Summary and recommendations"><br><sub>Summary and recommendations</sub> |
+| <img src="docs/screenshots/04-chat.png" alt="Ask questions about the comments"><br><sub>Ask questions about the comments</sub> | <img src="docs/screenshots/05-login.png" alt="Sign in"><br><sub>Sign in</sub> |
+
+<img src="docs/screenshots/06-mobile-overview.png" alt="Phone" width="300">
+
+Screenshots use demo or dummy data.
+
+
 ## Features
 
 - **Sentiment Analysis** — Classifies every comment as positive, negative, or neutral using SieBERT (RoBERTa-large fine-tuned for sentiment)
@@ -48,6 +62,23 @@ An LLM-powered social media analytics platform that collects YouTube comments, r
 │       └── pages/               # Login, register, home
 └── config.ini                   # Server secret key
 ```
+
+## Running with Docker (Windows and macOS)
+
+Docker keeps everything that differs between Windows and macOS (`node_modules`, Python packages, native binaries, downloaded models) inside images and Docker volumes. OneDrive then syncs only source code and data, so an update made on one machine runs on the other after one command. Needs Docker Desktop.
+
+```bash
+docker compose up -d --build      # http://localhost:8084 (needs config.ini in this folder)
+```
+
+- **Model speed:** Docker on macOS can't use the Apple GPU, so the models run on the CPU. Mistral 7B then needs about 16 GB of memory assigned to Docker and answers slowly. On a Mac, for speed, run the backend natively and only the frontend in Docker: `API_URL=http://host.docker.internal:8000 docker compose -f docker-compose.dev.yml up --build --no-deps frontend`.
+- **NVIDIA GPU (Windows):** `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build`.
+- **Data:** `backend/data` (database and FAISS indexes) and `config.ini` are mounted from this folder, synced by OneDrive. Inside Docker SQLite runs without WAL mode, which bind mounts of a synced folder don't support well. Hugging Face models go in the `hf-cache` Docker volume.
+- **Selenium fallback:** the image has no Chrome, so comment collection uses the YouTube Data API only.
+- **Port:** `YTANALYZER_PORT=9000 docker compose up -d`.
+- **After pulling or syncing an update:** run `docker compose up -d --build` again; only the changed layers rebuild.
+- **Logs:** `docker compose logs -f backend`. **Stop:** `docker compose down`.
+- **Live reload while editing:** `docker compose -f docker-compose.dev.yml up --build`, then open http://localhost:5184. Code changes on either machine reload the running app. The frontend's `node_modules` lives in a Docker volume and is reinstalled only when `package-lock.json` changes.
 
 ## Setup
 

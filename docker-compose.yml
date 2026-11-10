@@ -1,0 +1,45 @@
+# YT Analyzer, built and served the same way on Windows and macOS.
+#   Start:            docker compose up -d --build        then open http://localhost:8084
+#   After an update:  docker compose up -d --build        (rebuilds only what changed)
+#   Logs:             docker compose logs -f backend
+#   Stop:             docker compose down
+# Live reload while editing: docker-compose.dev.yml (see the top of that file).
+# Dependencies live in the images; nothing installed here is synced by OneDrive.
+# Needs config.ini in this folder (it holds the app's secrets and API keys).
+# NVIDIA GPU (Windows): docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+
+name: yt-analyzer
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      # WAL needs shared memory that bind mounts of a Windows/OneDrive folder don't support well.
+      SQLITE_WAL: "0"
+    volumes:
+      # Database and FAISS indexes stay in backend/data, synced by OneDrive.
+      - ./backend/data:/app/backend/data
+      - ./config.ini:/app/config.ini:ro
+      # Downloaded Hugging Face models (SieBERT, PEGASUS, Mistral 7B) are cached here; not synced.
+      - hf-cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${YTANALYZER_PORT:-8084}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

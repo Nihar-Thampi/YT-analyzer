@@ -45,7 +45,7 @@ export default function Home() {
         <span className="brand">YT Analyzer</span>
         <nav>
           <a href="/settings">Settings</a>
-          <button className="btn-ghost" onClick={handleLogout}>Logout</button>
+          <button className="btn-ghost" onClick={handleLogout}>Log out</button>
         </nav>
       </header>
 
@@ -53,24 +53,32 @@ export default function Home() {
         <form className="add-form" onSubmit={handleAdd}>
           <input
             type="text"
-            placeholder="YouTube URL or video ID"
+            name="video"
+            aria-label="YouTube URL or video ID"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Paste a YouTube link…"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             required
           />
-          <button type="submit" disabled={adding}>{adding ? 'Adding…' : 'Analyze'}</button>
+          <button type="submit" disabled={adding}>{adding ? 'Adding…' : 'Analyze video'}</button>
         </form>
-        {toast && <p className="toast">{toast}</p>}
+        {toast && <p className="toast" role="status">{toast}</p>}
 
-        <ul className="video-list">
+        {videos.length > 0 && <p className="sidebar-label" id="videos-label">Your videos</p>}
+        <ul className="video-list" aria-labelledby="videos-label">
           {videos.map((v) => (
-            <li
-              key={v.id}
-              className={v.id === selectedId ? 'active' : ''}
-              onClick={() => setSelectedId(v.id)}
-            >
-              {v.thumbnail_url && <img src={v.thumbnail_url} alt="" />}
-              <span className="video-title">{v.title}</span>
+            <li key={v.id}>
+              <button
+                type="button"
+                className={`video-item ${v.id === selectedId ? 'active' : ''}`}
+                aria-current={v.id === selectedId ? 'true' : undefined}
+                onClick={() => setSelectedId(v.id)}
+              >
+                {v.thumbnail_url && <img src={v.thumbnail_url} alt="" width="64" height="36" loading="lazy" />}
+                <span className="video-title">{v.title}</span>
+              </button>
             </li>
           ))}
         </ul>
@@ -81,7 +89,8 @@ export default function Home() {
           <Dashboard videoId={selectedId} />
         ) : (
           <div className="empty-state">
-            <p>Add a YouTube video URL above to get started.</p>
+            <h2>No videos yet</h2>
+            <p>Paste a YouTube link in the sidebar to read what viewers are saying about it.</p>
           </div>
         )}
       </main>

@@ -2,30 +2,30 @@ export default function SummaryPanel({ analytics }) {
   return (
     <div className="summary-panel">
       {analytics.contextual_sentiment_text && (
-        <section>
-          <h3>Audience Sentiment (vs Transcript)</h3>
+        <section className="wide">
+          <h3>How viewers feel, compared with the video</h3>
           <p>{analytics.contextual_sentiment_text}</p>
         </section>
       )}
 
       {analytics.transcript_summary && (
         <section>
-          <h3>Transcript Summary</h3>
+          <h3>What the video says</h3>
           <p>{analytics.transcript_summary}</p>
         </section>
       )}
 
       <section>
-        <h3>Comment Summary</h3>
+        <h3>What viewers say</h3>
         <p>{analytics.summary_text || 'No summary available.'}</p>
       </section>
 
-      <section>
-        <h3>Recommendations for Creator</h3>
+      <section className="wide">
+        <h3>For your next video</h3>
         {analytics.recommendations?.length ? (
-          <ul>
+          <ol>
             {analytics.recommendations.map((r, i) => <li key={i}>{r}</li>)}
-          </ul>
+          </ol>
         ) : (
           <p>No recommendations generated.</p>
         )}

@@ -4,6 +4,7 @@ import SentimentChart from './SentimentChart'
 import CommentList from './CommentList'
 import SummaryPanel from './SummaryPanel'
 import ChatBot from './ChatBot'
+import AudienceMeter from './AudienceMeter'
 
 const TABS = ['Overview', 'Comments', 'Summary', 'Chat']
 
@@ -81,30 +82,46 @@ export default function Dashboard({ videoId }) {
     <div className="dashboard">
       <div className="video-header">
         {video.thumbnail_url && <img src={video.thumbnail_url} alt="" className="thumb" />}
-        <div>
+        <div style={{ minWidth: 0 }}>
           <h2>{video.title}</h2>
           <p className="channel">{video.channel}</p>
           <div className="stats">
-            <span>Views: {video.view_count.toLocaleString()}</span>
-            <span>Likes: {video.like_count.toLocaleString()}</span>
-            <span>Comments: {video.comment_count.toLocaleString()}</span>
+            {[
+              ['Views', video.view_count],
+              ['Likes', video.like_count],
+              ['Comments', video.comment_count],
+            ].map(([label, n]) => (
+              <div className="stat" key={label}>
+                <span className="stat-value">{n.toLocaleString()}</span>
+                <span className="stat-label">{label}</span>
+              </div>
+            ))}
           </div>
+          {analytics && (
+            <div style={{ marginTop: '1rem', maxWidth: 520 }}>
+              <AudienceMeter
+                positive={analytics.positive_pct}
+                neutral={analytics.neutral_pct}
+                negative={analytics.negative_pct}
+              />
+            </div>
+          )}
         </div>
         <button className="btn-refresh" onClick={handleRefresh} disabled={refreshing}>
-          {refreshing ? 'Refreshing…' : 'Reload Analysis'}
+          {refreshing ? 'Re-running…' : 'Re-run analysis'}
         </button>
       </div>
 
       {analysisStatus && analysisStatus !== 'done' && (
-        <div className="analysis-status">
+        <div className="analysis-status" role="status">
           <span className="status-dot" />
           {statusLabel}
         </div>
       )}
 
-      <div className="tabs">
+      <div className="tabs" role="tablist" aria-label="Analysis views">
         {TABS.map((t) => (
-          <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}

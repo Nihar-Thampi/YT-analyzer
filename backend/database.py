@@ -1,9 +1,16 @@
+import os
+
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from backend.config import DATABASE_URL
 
+# WAL needs shared memory next to the database file, which Docker Desktop bind mounts of a
+# Windows or OneDrive folder don't reliably support; docker-compose sets SQLITE_WAL=0.
+_USE_WAL = os.environ.get("SQLITE_WAL", "1") != "0"
+
+
 def _set_wal(dbapi_conn, _):
-    dbapi_conn.execute("PRAGMA journal_mode=WAL")
+    dbapi_conn.execute(f"PRAGMA journal_mode={'WAL' if _USE_WAL else 'DELETE'}")
     dbapi_conn.execute("PRAGMA busy_timeout=10000")
 
 from sqlalchemy import event
@@ -30,6 +37,7 @@ def migrate(eng=None):
         ("analytics", "transcript_neg_pct REAL DEFAULT 0.0"),
         ("analytics", "transcript_neu_pct REAL DEFAULT 0.0"),
         ("analytics", "contextual_sentiment_text TEXT DEFAULT ''"),
+        ("chat_messages", "session_id INTEGER REFERENCES chat_sessions(id)"),
     ]
     with target.connect() as conn:
         for table, col_def in new_cols:
@@ -37,4 +45,27 @@ def migrate(eng=None):
             existing = {r[1] for r in conn.execute(text(f"PRAGMA table_info({table})"))}
             if col_name not in existing:
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_def}"))
+
+        # Group chat messages saved before sessions existed into one chat per video
+        orphans = conn.execute(text(
+            "SELECT video_id, MIN(created_at), MAX(created_at) FROM chat_messages "
+            "WHERE session_id IS NULL GROUP BY video_id"
+        )).fetchall()
+        for video_id, first_at, last_at in orphans:
+            first_q = conn.execute(text(
+                "SELECT question FROM chat_messages WHERE video_id = :v AND session_id IS NULL "
+                "ORDER BY created_at, id LIMIT 1"
+            ), {"v": video_id}).scalar()
+            session_id = conn.execute(text(
+                "INSERT INTO chat_sessions (video_id, title, created_at, updated_at) "
+                "VALUES (:v, :t, :c, :u)"
+            ), {"v": video_id, "t": chat_title(first_q), "c": first_at, "u": last_at}).lastrowid
+            conn.execute(text(
+                "UPDATE chat_messages SET session_id = :s WHERE video_id = :v AND session_id IS NULL"
+            ), {"s": session_id, "v": video_id})
         conn.commit()
+
+
+def chat_title(question: str, limit: int = 60) -> str:
+    q = " ".join((question or "New chat").split())
+    return q if len(q) <= limit else q[: limit - 1].rstrip() + "…"
