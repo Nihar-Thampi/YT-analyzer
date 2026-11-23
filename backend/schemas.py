@@ -28,8 +28,8 @@ class LoginRequest(BaseModel):
 
 class SettingsOut(BaseModel):
     use_selenium: bool
-    yt_api_key: Optional[str]
-    model_config = {"from_attributes": True}
+    has_key: bool
+    yt_api_key_masked: Optional[str] = None  # e.g. "********wxyz"; the full key is never returned
 
 class SettingsUpdate(BaseModel):
     use_selenium: Optional[bool] = None

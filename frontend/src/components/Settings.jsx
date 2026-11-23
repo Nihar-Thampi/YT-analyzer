@@ -4,6 +4,7 @@ import api from '../api/client'
 
 export default function Settings() {
   const [apiKey, setApiKey] = useState('')
+  const [maskedKey, setMaskedKey] = useState(null)
   const [useSelenium, setUseSelenium] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -11,7 +12,7 @@ export default function Settings() {
 
   useEffect(() => {
     api.get('/settings').then(({ data }) => {
-      setApiKey(data.yt_api_key || '')
+      setMaskedKey(data.has_key ? data.yt_api_key_masked : null)
       setUseSelenium(data.use_selenium)
     })
   }, [])
@@ -20,11 +21,26 @@ export default function Settings() {
     e.preventDefault()
     setError('')
     try {
-      await api.put('/settings', { yt_api_key: apiKey, use_selenium: useSelenium })
+      // A blank field keeps the saved key; the server never sends the full key back
+      const body = { use_selenium: useSelenium }
+      if (apiKey.trim()) body.yt_api_key = apiKey.trim()
+      const { data } = await api.put('/settings', body)
+      setMaskedKey(data.has_key ? data.yt_api_key_masked : null)
+      setApiKey('')
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } catch {
       setError('Failed to save settings')
+    }
+  }
+
+  const removeKey = async () => {
+    setError('')
+    try {
+      await api.put('/settings', { yt_api_key: '' })
+      setMaskedKey(null)
+    } catch {
+      setError('Failed to remove key')
     }
   }
 
@@ -40,9 +56,13 @@ export default function Settings() {
               type="text"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="AIza…"
+              placeholder={maskedKey ? `Saved: ${maskedKey}` : 'AIza…'}
+              autoComplete="off"
             />
-            <small>Leave blank to use the key from config.ini</small>
+            <small>
+              {maskedKey ? 'Leave blank to keep the saved key.' : 'No key saved.'}
+              {maskedKey && <> <button type="button" onClick={removeKey}>Remove saved key</button></>}
+            </small>
           </label>
 
           <label className="toggle-label">

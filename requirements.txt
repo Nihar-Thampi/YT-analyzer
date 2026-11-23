@@ -6,6 +6,7 @@ python-multipart==0.0.9
 # Auth
 bcrypt>=4.0.0
 python-jose[cryptography]==3.3.0
+cryptography>=42.0.0
 
 # Database
 sqlalchemy==2.0.30
@@ -19,6 +20,8 @@ beautifulsoup4==4.12.3
 webdriver-manager==4.0.1
 
 # ML / NLP
+# NOTE: torch/transformers are intentionally unpinned: no project venv was available to read
+# the tested versions from. Once you have a working environment, pin them with `pip freeze | grep -iE '^(torch|transformers)=='`.
 torch
 transformers>=5.0.0
 sentence-transformers>=5.0.0
@@ -30,4 +33,3 @@ youtube-transcript-api>=0.6.0
 
 # Utils
 requests==2.32.3
-configparser==7.0.0

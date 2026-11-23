@@ -1,6 +1,7 @@
 from __future__ import annotations
 import logging
-from datetime import datetime
+import threading
+from datetime import datetime, timezone
 
 from backend.database import SessionLocal
 from backend.models import Analytics, Comment, Video
@@ -12,14 +13,44 @@ logger = logging.getLogger(__name__)
 # Values: "pending" | "running:<step>" | "done" | "failed:<message>"
 _status: dict[int, str] = {}
 
+# Videos with an analysis queued or running. Guards against duplicate concurrent runs.
+_running: set[int] = set()
+_running_lock = threading.Lock()
+
+
+def claim(video_id: int) -> bool:
+    """Reserve the right to analyse a video. Returns False if a run is already queued/running.
+
+    Whoever claims must make sure run_analysis() executes (it releases the claim when done),
+    or call release() themselves if they abandon the run.
+    """
+    with _running_lock:
+        if video_id in _running:
+            return False
+        _running.add(video_id)
+        _status[video_id] = "pending"
+        return True
+
+
+def release(video_id: int) -> None:
+    with _running_lock:
+        _running.discard(video_id)
+
+
+def is_running(video_id: int) -> bool:
+    with _running_lock:
+        return video_id in _running
+
 
 def get_status(video_id: int) -> str:
     return _status.get(video_id, "unknown")
 
 
 def run_analysis(video_id: int) -> None:
+    """Run the pipeline for a video previously claimed with claim(); releases the claim at the end."""
     _status[video_id] = "running:loading comments"
     db = SessionLocal()
+    index_built = False
     try:
         video = db.query(Video).filter(Video.id == video_id).first()
         if not video:
@@ -38,7 +69,7 @@ def run_analysis(video_id: int) -> None:
 
         # --- Transcript (first — provides context for everything downstream) ---
         _status[video_id] = "running:fetching transcript"
-        print(f"[analysis] video={video_id} step=transcript")
+        logger.info(f"[analysis] video={video_id} step=transcript")
         transcript_text = transcript_svc.fetch_transcript(video.yt_video_id)
 
         transcript_summary = ""
@@ -47,9 +78,9 @@ def run_analysis(video_id: int) -> None:
         transcript_neu = 0.0
 
         if transcript_text:
-            print(f"[analysis] video={video_id} transcript fetched chars={len(transcript_text)}")
+            logger.info(f"[analysis] video={video_id} transcript fetched chars={len(transcript_text)}")
             transcript_summary = summarizer.summarize_long(transcript_text)
-            print(f"[analysis] video={video_id} transcript summarized chars={len(transcript_summary)} preview={transcript_summary[:120]!r}")
+            logger.info(f"[analysis] video={video_id} transcript summarized chars={len(transcript_summary)} preview={transcript_summary[:120]!r}")
             chunks = transcript_svc.chunk_text(transcript_text)
             chunk_sentiments = sentiment.classify_comments(chunks)
             chunk_labels = [s["label"] for s in chunk_sentiments]
@@ -57,13 +88,13 @@ def run_analysis(video_id: int) -> None:
             transcript_pos = round(chunk_labels.count("POSITIVE") / n * 100, 1)
             transcript_neg = round(chunk_labels.count("NEGATIVE") / n * 100, 1)
             transcript_neu = round(100 - transcript_pos - transcript_neg, 1)
-            print(f"[analysis] video={video_id} step=transcript done pos={transcript_pos}% neg={transcript_neg}%")
+            logger.info(f"[analysis] video={video_id} step=transcript done pos={transcript_pos}% neg={transcript_neg}%")
         else:
-            print(f"[analysis] video={video_id} step=transcript skipped (no captions) — transcript context will be empty")
+            logger.info(f"[analysis] video={video_id} step=transcript skipped (no captions) — transcript context will be empty")
 
         # --- Comment Sentiment (classified with awareness of transcript context) ---
         _status[video_id] = "running:sentiment analysis"
-        print(f"[analysis] video={video_id} step=sentiment comments={len(texts)} using_transcript={'yes' if transcript_summary else 'no'}")
+        logger.info(f"[analysis] video={video_id} step=sentiment comments={len(texts)} using_transcript={'yes' if transcript_summary else 'no'}")
         sentiments = sentiment.classify_comments(texts, transcript_context=transcript_summary)
         for comment, s in zip(comments, sentiments):
             comment.sentiment = s["label"]
@@ -75,42 +106,43 @@ def run_analysis(video_id: int) -> None:
         pos_pct = round(labels.count("POSITIVE") / total * 100, 1)
         neg_pct = round(labels.count("NEGATIVE") / total * 100, 1)
         neu_pct = round(100 - pos_pct - neg_pct, 1)
-        print(f"[analysis] video={video_id} step=sentiment done pos={pos_pct}% neg={neg_pct}%")
+        logger.info(f"[analysis] video={video_id} step=sentiment done pos={pos_pct}% neg={neg_pct}%")
 
         # --- Comment Summarisation ---
         _status[video_id] = "running:summarising comments"
-        print(f"[analysis] video={video_id} step=summarisation using_transcript={'yes' if transcript_summary else 'no'}")
+        logger.info(f"[analysis] video={video_id} step=summarisation using_transcript={'yes' if transcript_summary else 'no'}")
         if transcript_summary:
             summary = rag.contextual_summarize(texts, transcript_summary)
             if summary:
-                print(f"[analysis] video={video_id} summarisation used Mistral+transcript")
+                logger.info(f"[analysis] video={video_id} summarisation used Mistral+transcript")
             else:
                 summary = summarizer.summarize(texts)
-                print(f"[analysis] video={video_id} summarisation fell back to DistilBART (no transcript context)")
+                logger.info(f"[analysis] video={video_id} summarisation fell back to DistilBART (no transcript context)")
         else:
             summary = summarizer.summarize(texts)
-            print(f"[analysis] video={video_id} summarisation used DistilBART (no transcript available)")
-        print(f"[analysis] video={video_id} step=summarisation done")
+            logger.info(f"[analysis] video={video_id} summarisation used DistilBART (no transcript available)")
+        logger.info(f"[analysis] video={video_id} step=summarisation done")
 
         # --- Contextual Sentiment Interpretation ---
         _status[video_id] = "running:interpreting sentiment"
-        print(f"[analysis] video={video_id} step=contextual_sentiment using_transcript={'yes' if transcript_summary else 'no'}")
+        logger.info(f"[analysis] video={video_id} step=contextual_sentiment using_transcript={'yes' if transcript_summary else 'no'}")
         contextual_sentiment_text = rag.interpret_sentiment(
             pos_pct, neg_pct, neu_pct, transcript_summary, summary
         )
-        print(f"[analysis] video={video_id} step=contextual_sentiment done produced={bool(contextual_sentiment_text)}")
+        logger.info(f"[analysis] video={video_id} step=contextual_sentiment done produced={bool(contextual_sentiment_text)}")
 
         # --- Recommendations ---
         _status[video_id] = "running:generating recommendations"
-        print(f"[analysis] video={video_id} step=recommendations")
+        logger.info(f"[analysis] video={video_id} step=recommendations")
         recommendations = rag.generate_recommendations(summary, transcript_summary)
-        print(f"[analysis] video={video_id} step=recommendations done")
+        logger.info(f"[analysis] video={video_id} step=recommendations done")
 
         # --- FAISS index ---
         _status[video_id] = "running:building search index"
-        print(f"[analysis] video={video_id} step=faiss")
+        logger.info(f"[analysis] video={video_id} step=faiss")
         index_path = rag.build_index(video_id, texts)
-        print(f"[analysis] video={video_id} step=faiss done path={index_path}")
+        index_built = True
+        logger.info(f"[analysis] video={video_id} step=faiss done path={index_path}")
 
         # --- Persist analytics ---
         existing = db.query(Analytics).filter(Analytics.video_id == video_id).first()
@@ -126,7 +158,7 @@ def run_analysis(video_id: int) -> None:
         a.summary_text = summary
         a.recommendations = recommendations
         a.faiss_index_path = index_path
-        a.computed_at = datetime.utcnow()
+        a.computed_at = datetime.now(timezone.utc)
         a.transcript_summary = transcript_summary
         a.transcript_pos_pct = transcript_pos
         a.transcript_neg_pct = transcript_neg
@@ -136,12 +168,24 @@ def run_analysis(video_id: int) -> None:
         db.commit()
         _status[video_id] = "done"
         logger.info(f"[{video_id}] Analysis complete: pos={pos_pct}% neg={neg_pct}% neu={neu_pct}%")
-        print(f"[analysis] video={video_id} COMPLETE")
+        logger.info(f"[analysis] video={video_id} COMPLETE")
 
     except Exception as exc:
         _status[video_id] = f"failed:{exc}"
         logger.exception(f"run_analysis failed for video {video_id}")
-        print(f"[analysis] video={video_id} FAILED: {exc}")
+        logger.info(f"[analysis] video={video_id} FAILED: {exc}")
         db.rollback()
+        if index_built:
+            # Index was rebuilt but its analytics were never saved: don't serve it
+            rag.delete_index(video_id)
+            try:
+                stale = db.query(Analytics).filter(Analytics.video_id == video_id).first()
+                if stale:
+                    stale.faiss_index_path = None
+                    db.commit()
+            except Exception:
+                logger.exception("Could not clear index path for video %s", video_id)
+                db.rollback()
     finally:
         db.close()
+        release(video_id)

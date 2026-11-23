@@ -1,10 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean, Column, DateTime, Float, ForeignKey,
     Integer, String, Text, JSON
 )
 from sqlalchemy.orm import relationship
+from backend.crypto import EncryptedString
 from backend.database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class User(Base):
@@ -13,7 +18,7 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     settings = relationship("UserSettings", back_populates="user", uselist=False, cascade="all, delete-orphan")
     videos = relationship("Video", back_populates="owner", cascade="all, delete-orphan")
@@ -25,7 +30,7 @@ class UserSettings(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
     use_selenium = Column(Boolean, default=False)
-    yt_api_key = Column(String, nullable=True)
+    yt_api_key = Column(EncryptedString, nullable=True)  # encrypted at rest
 
     user = relationship("User", back_populates="settings")
 
@@ -43,7 +48,7 @@ class Video(Base):
     view_count = Column(Integer, default=0)
     like_count = Column(Integer, default=0)
     comment_count = Column(Integer, default=0)
-    fetched_at = Column(DateTime, default=datetime.utcnow)
+    fetched_at = Column(DateTime, default=utcnow)
 
     owner = relationship("User", back_populates="videos")
     comments = relationship("Comment", back_populates="video", cascade="all, delete-orphan")
@@ -79,7 +84,7 @@ class Analytics(Base):
     summary_text = Column(Text, default="")
     recommendations = Column(JSON, default=list)
     faiss_index_path = Column(String, nullable=True)
-    computed_at = Column(DateTime, default=datetime.utcnow)
+    computed_at = Column(DateTime, default=utcnow)
     transcript_summary = Column(Text, default="")
     transcript_pos_pct = Column(Float, default=0.0)
     transcript_neg_pct = Column(Float, default=0.0)
@@ -95,8 +100,8 @@ class ChatSession(Base):
     id = Column(Integer, primary_key=True, index=True)
     video_id = Column(Integer, ForeignKey("videos.id"), index=True, nullable=False)
     title = Column(String, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow)
 
     video = relationship("Video", back_populates="chat_sessions")
     messages = relationship(
@@ -113,7 +118,7 @@ class ChatMessage(Base):
     session_id = Column(Integer, ForeignKey("chat_sessions.id"), index=True, nullable=True)
     question = Column(Text, nullable=False)
     answer = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     video = relationship("Video", back_populates="chat_messages")
     session = relationship("ChatSession", back_populates="messages")

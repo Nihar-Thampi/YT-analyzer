@@ -3,18 +3,12 @@ from sqlalchemy.orm import Session
 
 from backend.auth import get_current_user
 from backend.database import get_db
-from backend.models import Analytics, User, Video
+from backend.models import Analytics, User
+from backend.routes.common import get_owned_video
 from backend.schemas import AnalyticsOut
-from backend.services.analysis_pipeline import run_analysis, get_status
+from backend.services.analysis_pipeline import claim, get_status, run_analysis
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
-
-
-def _get_owned_video(video_id: int, user: User, db: Session) -> Video:
-    video = db.query(Video).filter(Video.id == video_id, Video.user_id == user.id).first()
-    if not video:
-        raise HTTPException(status_code=404, detail="Video not found")
-    return video
 
 
 @router.get("/{video_id}", response_model=AnalyticsOut)
@@ -23,7 +17,7 @@ def get_analytics(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _get_owned_video(video_id, current_user, db)
+    get_owned_video(video_id, current_user, db)
     analytics = db.query(Analytics).filter(Analytics.video_id == video_id).first()
     if not analytics:
         raise HTTPException(status_code=404, detail="Analytics not computed yet. Try refreshing.")
@@ -36,7 +30,7 @@ def analysis_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _get_owned_video(video_id, current_user, db)
+    get_owned_video(video_id, current_user, db)
     return {"status": get_status(video_id)}
 
 
@@ -47,7 +41,7 @@ def get_transcript_debug(
     db: Session = Depends(get_db),
 ):
     """Returns transcript metadata so you can verify it was fetched and used."""
-    _get_owned_video(video_id, current_user, db)
+    get_owned_video(video_id, current_user, db)
     analytics = db.query(Analytics).filter(Analytics.video_id == video_id).first()
     if not analytics:
         raise HTTPException(status_code=404, detail="No analytics yet.")
@@ -70,6 +64,8 @@ def refresh_analytics(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _get_owned_video(video_id, current_user, db)
+    get_owned_video(video_id, current_user, db)
+    if not claim(video_id):
+        raise HTTPException(status_code=409, detail="An analysis is already running for this video")
     background_tasks.add_task(run_analysis, video_id)
     return {"detail": "Analysis queued"}

@@ -1,4 +1,5 @@
 import configparser
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -18,6 +19,12 @@ def get(section: str, key: str, fallback: str = "") -> str:
 
 
 def _ensure_data_layout() -> Path:
+    override = os.environ.get("YT_ANALYZER_DATA_DIR")
+    if override:  # used by tests; skips the legacy-data migration below
+        data_dir = Path(override)
+        data_dir.mkdir(parents=True, exist_ok=True)
+        return data_dir
+
     data_dir = BACKEND_DIR / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -31,9 +38,6 @@ def _ensure_data_layout() -> Path:
             if src.exists() and not dst.exists():
                 shutil.copy2(src, dst)
 
-        if legacy_dir / "faiss" in legacy_dir.iterdir() if False else False:
-            pass
-
         src_faiss = legacy_dir / "faiss"
         dst_faiss = data_dir / "faiss"
         if src_faiss.exists() and src_faiss.is_dir() and not dst_faiss.exists():
@@ -43,7 +47,39 @@ def _ensure_data_layout() -> Path:
 
 
 BASE_DIR = BACKEND_DIR
-SECRET_KEY: str = get("App", "secret_key", fallback="change-me-in-config-ini")
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+# Values that ship in docs/examples or are trivially guessable; never accepted as the secret.
+_PLACEHOLDER_SECRETS = {
+    "change-me-in-config-ini", "your-random-secret-here", "change-me", "changeme",
+    "secret", "secret-key", "secretkey", "your-secret-key", "your_secret_key",
+    "replace-me", "default", "password", "test", "example",
+}
+_MIN_SECRET_LENGTH = 16
+
+
+def validate_secret_key(value: str) -> str:
+    value = (value or "").strip()
+    how_to = (
+        "Set a long random value under [App] secret_key in config.ini or via the APP_SECRET_KEY "
+        'environment variable, e.g. generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+    )
+    if not value:
+        raise ConfigError(f"App secret_key is not set. {how_to}")
+    if value.lower() in _PLACEHOLDER_SECRETS or value.lower().startswith(("change-me", "your-")):
+        raise ConfigError(f"App secret_key is still a default/placeholder value. {how_to}")
+    if len(value) < _MIN_SECRET_LENGTH:
+        logging.getLogger(__name__).warning(
+            "App secret_key is shorter than %d characters; use a longer random value.", _MIN_SECRET_LENGTH
+        )
+    return value
+
+
+SECRET_KEY: str = validate_secret_key(get("App", "secret_key"))
 ALGORITHM: str = "HS256"
 ACCESS_TOKEN_EXPIRE_DAYS: int = 7
 DATA_DIR = _ensure_data_layout()
